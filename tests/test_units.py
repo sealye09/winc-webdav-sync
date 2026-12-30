@@ -2,10 +2,11 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from webdav_sync import crypto, exclude, jsonc
+from webdav_sync import PLUGIN_ID, crypto, exclude, jsonc, util
 from webdav_sync.merge import merge_configs, merge_plugins
 from webdav_sync.state import SyncLock
 
@@ -333,6 +334,20 @@ class LockTests(unittest.TestCase):
             lock = SyncLock(tmp)
             lock.acquire(wait_seconds=1)
             lock.release()
+
+
+class StateDirTests(unittest.TestCase):
+    def test_default_state_dir_follows_plugin_id(self):
+        self.assertEqual(util.STATE_DIR_NAME, PLUGIN_ID)
+        self.assertEqual(util.STATE_DIR_NAME, "seal.webdav-sync")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("WDS_STATE_DIR", None)
+            path = util.default_state_dir()
+        self.assertEqual(os.path.basename(path), "seal.webdav-sync")
+
+    def test_state_dir_override_wins(self):
+        with mock.patch.dict(os.environ, {"WDS_STATE_DIR": os.path.join("some", "dir")}):
+            self.assertEqual(util.default_state_dir(), os.path.abspath(os.path.join("some", "dir")))
 
 
 if __name__ == "__main__":

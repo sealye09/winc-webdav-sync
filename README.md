@@ -23,7 +23,7 @@
 | 自动同步间隔 `autoInterval` | 大于 0 时后台每隔 N 分钟自动同步（0 关闭；Winc 退出后停止） |
 | 排除的配置键 `excludeKeys` | 每行一个路径模式，默认排除密钥和本机相关项（见下） |
 | 排除的插件 `excludePlugins` | 每行一个插件 ID 模式（支持 `*`） |
-| 本地状态目录 `stateDirectory` | 存放基线、备份、日志，留空为 `%LOCALAPPDATA%\winc-webdav-sync` |
+| 本地状态目录 `stateDirectory` | 存放基线、备份、日志，留空为 `%LOCALAPPDATA%\seal.webdav-sync`（目录名即插件 ID） |
 
 ### 排除的配置键
 

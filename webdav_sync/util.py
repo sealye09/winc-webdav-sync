@@ -7,7 +7,11 @@ import os
 import re
 import sys
 
+from . import PLUGIN_ID
+
 CHUNK = 256 * 1024
+# Default state folder name is the plugin id itself, so it follows the id when the plugin is renamed.
+STATE_DIR_NAME = PLUGIN_ID
 
 
 def sha256_bytes(data):
@@ -64,17 +68,20 @@ def default_data_dir():
 
 
 def default_state_dir():
-    """Local directory where this plugin keeps its baseline, backups and logs."""
+    """Local directory where this plugin keeps its baseline, backups and logs.
+
+    The folder name is the plugin id (see STATE_DIR_NAME); WDS_STATE_DIR overrides it.
+    """
     override = os.environ.get("WDS_STATE_DIR")
     if override:
         return os.path.abspath(override)
     if sys.platform == "win32":
         base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
-        return os.path.join(base, "winc-webdav-sync")
+        return os.path.join(base, STATE_DIR_NAME)
     if sys.platform == "darwin":
-        return os.path.join(os.path.expanduser("~"), "Library", "Application Support", "winc-webdav-sync")
+        return os.path.join(os.path.expanduser("~"), "Library", "Application Support", STATE_DIR_NAME)
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
-    return os.path.join(base, "winc-webdav-sync")
+    return os.path.join(base, STATE_DIR_NAME)
 
 
 def atomic_write(path, data):

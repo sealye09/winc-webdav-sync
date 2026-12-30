@@ -38,6 +38,6 @@
   "setting.excludePlugins.title": "排除的插件",
   "setting.excludePlugins.description": "每行一个插件 ID 模式（支持 * 通配）。匹配的插件不会上传、更新或删除。",
   "setting.stateDirectory.title": "本地状态目录（可选）",
-  "setting.stateDirectory.description": "存放同步基线、本地备份和日志的目录。留空使用默认位置（Windows 为 %LOCALAPPDATA%\\winc-webdav-sync）。",
+  "setting.stateDirectory.description": "存放同步基线、本地备份和日志的目录。留空使用默认位置（Windows 为 %LOCALAPPDATA%\\seal.webdav-sync）。",
   "setting.stateDirectory.placeholder": "留空使用默认位置"
 }

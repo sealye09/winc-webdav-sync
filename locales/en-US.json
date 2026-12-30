@@ -38,6 +38,6 @@
   "setting.excludePlugins.title": "Excluded plugins",
   "setting.excludePlugins.description": "One plugin id pattern per line (* wildcards allowed). Matching plugins are never uploaded, updated or removed.",
   "setting.stateDirectory.title": "Local state directory (optional)",
-  "setting.stateDirectory.description": "Where the sync baseline, local backups and log are stored. Leave empty for the default location (Windows: %LOCALAPPDATA%\\winc-webdav-sync).",
+  "setting.stateDirectory.description": "Where the sync baseline, local backups and log are stored. Leave empty for the default location (Windows: %LOCALAPPDATA%\\seal.webdav-sync).",
   "setting.stateDirectory.placeholder": "Default location when empty"
 }
