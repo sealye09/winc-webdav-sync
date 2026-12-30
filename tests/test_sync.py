@@ -57,6 +57,7 @@ class Device:
     def settings(self, **kw):
         options: dict[str, Any] = {
             "url": self.url,
+            "folder": "",
             "username": "admin",
             "password": self.password,
             "passphrase": self.passphrase,
@@ -728,7 +729,7 @@ class CliAndSettingsTests(SyncTestCase):
         self.assertFalse(s.include_plugins)
         self.assertEqual(s.conflict_policy, "ask")
         self.assertEqual(s.keep_snapshots, 100)
-        self.assertEqual(s.auto_interval, 0)
+        self.assertEqual(s.auto_interval, 1)
         self.assertEqual(s.key_patterns(), [])
         self.assertEqual(s.resolved_device_name(), "my-box")
 
@@ -737,6 +738,37 @@ class CliAndSettingsTests(SyncTestCase):
         self.assertIn("ai/apiKey", defaults.key_patterns())
         self.assertTrue(defaults.include_plugins and defaults.include_settings)
         self.assertEqual(defaults.conflict_policy, "ask")
+        self.assertEqual(defaults.url, "https://dav.jianguoyun.com/dav")
+        self.assertEqual(defaults.folder, "winc")
+        self.assertEqual(defaults.resolved_url(), "https://dav.jianguoyun.com/dav/winc/")
+        self.assertTrue(defaults.auto_sync)
+        self.assertEqual(defaults.auto_interval, 360)
+        self.assertFalse(defaults.configured())
+
+    def test_resolved_url_with_folder(self):
+        self.assertEqual(
+            Settings(url="https://dav.jianguoyun.com/dav/", folder="winc").resolved_url(),
+            "https://dav.jianguoyun.com/dav/winc/",
+        )
+        self.assertEqual(
+            Settings(url="https://dav.jianguoyun.com/dav", folder="/sync/").resolved_url(),
+            "https://dav.jianguoyun.com/dav/sync/",
+        )
+        self.assertEqual(
+            Settings(url="https://dav.jianguoyun.com/dav/winc/", folder="winc").resolved_url(),
+            "https://dav.jianguoyun.com/dav/winc/",
+        )
+        self.assertEqual(
+            Settings(url="https://dav.jianguoyun.com/dav", folder="").resolved_url(),
+            "https://dav.jianguoyun.com/dav",
+        )
+        self.assertEqual(
+            Settings(url="https://dav.jianguoyun.com/dav", folder="team/winc").resolved_url(),
+            "https://dav.jianguoyun.com/dav/team/winc/",
+        )
+        self.assertTrue(Settings(url="https://dav.jianguoyun.com/dav", username="u", password="p").configured())
+        self.assertFalse(Settings(url="https://dav.jianguoyun.com/dav", username="u").configured())
+        self.assertFalse(Settings(url="https://dav.jianguoyun.com/dav", password="p").configured())
 
         env = {
             "WDS_URL": "https://example.com/dav/y",
@@ -776,6 +808,7 @@ class CliAndSettingsTests(SyncTestCase):
         env.update(
             {
                 "WDS_URL": self.server.url,
+                "WDS_FOLDER": "",
                 "WDS_USERNAME": "admin",
                 "WDS_PASSWORD": "secret",
                 "WDS_DEVICE_NAME": "cli-B",
@@ -845,6 +878,7 @@ class UiTests(SyncTestCase):
         ui = Ui(transport, None)
         settings = {
             "url": device.url,
+            "folder": "",
             "username": "admin",
             "deviceName": device.name,
             "dataDirectory": device.data_dir,
@@ -854,7 +888,8 @@ class UiTests(SyncTestCase):
             "conflictPolicy": "ask",
             "keepSnapshots": 10,
             "autoCheck": True,
-            "autoInterval": 0,
+            "autoSync": False,
+            "autoInterval": 360,
             "excludeKeys": Settings().exclude_keys,
             "excludePlugins": "",
         }
@@ -1033,7 +1068,7 @@ class UiTests(SyncTestCase):
         ui.handle(
             {
                 "method": "winc/settingsChanged",
-                "params": {"settings": {"url": dev.url, "username": "admin", "deviceName": "A"}},
+                "params": {"settings": {"url": dev.url, "folder": "", "username": "admin", "deviceName": "A"}},
             }
         )
         status = [p for m, p in transport.notifications if m == "winc/setStatus"][-1]

@@ -11,7 +11,8 @@
 
 | 设置 | 说明 |
 | --- | --- |
-| WebDAV 地址 `url` | 同步目录的完整 URL，如 `https://dav.jianguoyun.com/dav/winc-sync/`。只允许 `https://`（`localhost` 可用 `http://`） |
+| WebDAV 地址 `url` | WebDAV 服务的根地址，默认坚果云 `https://dav.jianguoyun.com/dav`。只允许 `https://`（`localhost` 可用 `http://`） |
+| 同步文件夹 `folder` | WebDAV 地址下的同步目录名，默认 `winc`；实际位置为 `地址/文件夹/`，留空则直接使用地址本身 |
 | 用户名 / 密码 | WebDAV 账号。坚果云请在“账户信息 → 安全选项”生成**应用密码**并填在密码里 |
 | 加密口令 `passphrase` | 可选。填写后快照在本地用 scrypt + ChaCha20-Poly1305 加密再上传，所有设备须填相同口令 |
 | 设备名 `deviceName` | 记录在快照里的设备标识，留空使用计算机名 |
@@ -20,7 +21,8 @@
 | 冲突处理 `conflictPolicy` | `ask`（在页面中选择）、`local`（自动保留本地）、`remote`（自动保留远端） |
 | 保留快照数 `keepSnapshots` | 远端最多保留多少个历史快照（1–100，默认 10） |
 | 打开页面时自动检查 `autoCheck` | 打开页面或修改设置时自动比对远端 |
-| 自动同步间隔 `autoInterval` | 大于 0 时后台每隔 N 分钟自动同步（0 关闭；Winc 退出后停止） |
+| 启用自动同步 `autoSync` | 开关，默认开启；关闭后不进行后台定时同步 |
+| 自动同步间隔 `autoInterval` | 每分钟数，在 `autoSync` 开启时后台每隔 N 分钟同步一次（默认 360 分钟，最小 1 分钟；Winc 退出后停止） |
 | 排除的配置键 `excludeKeys` | 每行一个路径模式，默认排除密钥和本机相关项（见下） |
 | 排除的插件 `excludePlugins` | 每行一个插件 ID 模式（支持 `*`） |
 | 本地状态目录 `stateDirectory` | 存放基线、备份、日志，留空为 `%LOCALAPPDATA%\seal.webdav-sync`（目录名即插件 ID） |
@@ -62,7 +64,7 @@ plugins/settings/seal.webdav-sync
 远端目录结构：
 
 ```
-<url>/
+<url>/<folder>/
   latest.json                  当前最新快照的指针（名称、sha256、大小、设备、时间、是否加密）
   snapshots/<UTC>-<device>-<rand>.zip[.enc]   完整快照
   devices.json                 各设备最近一次同步（尽力而为）
@@ -84,7 +86,7 @@ plugins/settings/seal.webdav-sync
 
 ## 命令行
 
-同一入口也提供 CLI（供命令面板与脚本使用），设置来自 `WDS_*` 环境变量（`WDS_URL`、`WDS_USERNAME`、`WDS_PASSWORD`、`WDS_PASSPHRASE`、`WDS_DEVICE_NAME`、`WDS_DATA_DIR`、`WDS_INCLUDE_SETTINGS`、`WDS_INCLUDE_PLUGINS`、`WDS_CONFLICT_POLICY`、`WDS_KEEP_SNAPSHOTS`、`WDS_EXCLUDE_KEYS`、`WDS_EXCLUDE_PLUGINS`、`WDS_STATE_DIR`）：
+同一入口也提供 CLI（供命令面板与脚本使用），设置来自 `WDS_*` 环境变量（`WDS_URL`、`WDS_FOLDER`、`WDS_USERNAME`、`WDS_PASSWORD`、`WDS_PASSPHRASE`、`WDS_DEVICE_NAME`、`WDS_DATA_DIR`、`WDS_INCLUDE_SETTINGS`、`WDS_INCLUDE_PLUGINS`、`WDS_CONFLICT_POLICY`、`WDS_KEEP_SNAPSHOTS`、`WDS_EXCLUDE_KEYS`、`WDS_EXCLUDE_PLUGINS`、`WDS_STATE_DIR`、`WDS_AUTO_SYNC`、`WDS_AUTO_INTERVAL`）：
 
 ```
 python3 -B main.py --cli sync      # 同步（冲突时退出码 2）
@@ -129,6 +131,14 @@ uv run python scripts/bump_version.py --check               # 只校验各处版
 ```
 
 `CHANGELOG.md` 里已存在对应 `## X.Y.Z` 小节时脚本不会改动它；不存在时会自动插入新小节（未提供 `--note` 时写入一行 `TODO` 占位）。
+
+**每次修改版本号都必须同时创建对应的 Git tag**（格式 `vX.Y.Z`，如 `v0.2.5`）。`bump_version.py` 只改文件、不提交也不打 tag，升级后需手动提交并打 tag、推送：
+
+```
+git add -A && git commit -m "Release 0.2.5"
+git tag -a v0.2.5 -m "seal.webdav-sync 0.2.5"
+git push origin main v0.2.5
+```
 
 测试使用内置的内存 WebDAV 服务器（`tests/davserver.py`），覆盖 JSONC/排除规则/合并算法/加密测试向量（RFC 8439）以及多设备同步、冲突、412 重试、历史恢复、加密、界面状态机、进程级 JSON-RPC 协议与 CLI 模式等端到端场景。
 

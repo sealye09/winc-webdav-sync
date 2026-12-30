@@ -49,8 +49,16 @@
         "title": "%setting.url.title%",
         "description": "%setting.url.description%",
         "type": "string",
-        "default": "",
-        "placeholder": "https://dav.jianguoyun.com/dav/winc-sync/"
+        "default": "https://dav.jianguoyun.com/dav",
+        "placeholder": "https://dav.jianguoyun.com/dav"
+      },
+      {
+        "key": "folder",
+        "title": "%setting.folder.title%",
+        "description": "%setting.folder.description%",
+        "type": "string",
+        "default": "winc",
+        "placeholder": "winc"
       },
       {
         "key": "username",
@@ -132,12 +140,19 @@
         "default": true
       },
       {
+        "key": "autoSync",
+        "title": "%setting.autoSync.title%",
+        "description": "%setting.autoSync.description%",
+        "type": "boolean",
+        "default": true
+      },
+      {
         "key": "autoInterval",
         "title": "%setting.autoInterval.title%",
         "description": "%setting.autoInterval.description%",
         "type": "number",
-        "default": 0,
-        "min": 0,
+        "default": 360,
+        "min": 1,
         "max": 1440,
         "integer": true
       },
@@ -201,6 +216,7 @@
         "save": "none",
         "env": {
           "WDS_URL": "${setting:url}",
+          "WDS_FOLDER": "${setting:folder}",
           "WDS_USERNAME": "${setting:username}",
           "WDS_PASSWORD": "${setting:password}",
           "WDS_PASSPHRASE": "${setting:passphrase}",
@@ -233,6 +249,7 @@
         "save": "none",
         "env": {
           "WDS_URL": "${setting:url}",
+          "WDS_FOLDER": "${setting:folder}",
           "WDS_USERNAME": "${setting:username}",
           "WDS_PASSWORD": "${setting:password}",
           "WDS_PASSPHRASE": "${setting:passphrase}",
@@ -265,6 +282,7 @@
         "save": "none",
         "env": {
           "WDS_URL": "${setting:url}",
+          "WDS_FOLDER": "${setting:folder}",
           "WDS_USERNAME": "${setting:username}",
           "WDS_PASSWORD": "${setting:password}",
           "WDS_PASSPHRASE": "${setting:passphrase}",
@@ -297,6 +315,7 @@
         "save": "none",
         "env": {
           "WDS_URL": "${setting:url}",
+          "WDS_FOLDER": "${setting:folder}",
           "WDS_USERNAME": "${setting:username}",
           "WDS_PASSWORD": "${setting:password}",
           "WDS_PASSPHRASE": "${setting:passphrase}",
@@ -329,6 +348,7 @@
         "save": "none",
         "env": {
           "WDS_URL": "${setting:url}",
+          "WDS_FOLDER": "${setting:folder}",
           "WDS_USERNAME": "${setting:username}",
           "WDS_PASSWORD": "${setting:password}",
           "WDS_PASSPHRASE": "${setting:passphrase}",

@@ -505,7 +505,12 @@ class Ui:
                 settings = self._settings()
             except Exception:
                 continue
-            if not self.initialized or not settings.configured() or settings.auto_interval <= 0:
+            if (
+                not self.initialized
+                or not settings.configured()
+                or not settings.auto_sync
+                or settings.auto_interval <= 0
+            ):
                 self._next_auto = None
                 continue
             now = time.monotonic()
@@ -797,7 +802,7 @@ class Ui:
         # -- summary card ------------------------------------------------
         summary = []
         if configured:
-            summary.append(msg("服务器：", "Server: ") + settings.url)
+            summary.append(msg("服务器：", "Server: ") + settings.resolved_url())
             summary.append(msg("设备名：", "Device: ") + settings.resolved_device_name())
             summary.append(msg("同步内容：", "Content: ") + self._content_label(settings))
         else:

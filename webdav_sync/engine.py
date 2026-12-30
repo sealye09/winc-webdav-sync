@@ -36,6 +36,9 @@ from .util import default_data_dir, default_state_dir, human_size, iso, local_ti
 from .webdav import WebDAVClient, WebDAVError
 
 MAX_ATTEMPTS = 4
+DEFAULT_URL = "https://dav.jianguoyun.com/dav"
+DEFAULT_FOLDER = "winc"
+DEFAULT_AUTO_INTERVAL = 360
 
 
 def _as_bool(value, default=True):
@@ -66,7 +69,8 @@ def default_exclude_text():
 
 @dataclass
 class Settings:
-    url: str = ""
+    url: str = DEFAULT_URL
+    folder: str = DEFAULT_FOLDER
     username: str = ""
     password: str = ""
     passphrase: str = ""
@@ -77,7 +81,8 @@ class Settings:
     conflict_policy: str = "ask"
     keep_snapshots: int = 10
     auto_check: bool = True
-    auto_interval: int = 0
+    auto_sync: bool = True
+    auto_interval: int = DEFAULT_AUTO_INTERVAL
     exclude_keys: str = field(default_factory=default_exclude_text)
     exclude_plugins: str = ""
     state_dir: str = ""
@@ -95,7 +100,8 @@ class Settings:
             policy = "ask"
         exclude_keys = values.get("excludeKeys")
         return cls(
-            url=text("url").strip(),
+            url=text("url", DEFAULT_URL).strip(),
+            folder=text("folder", DEFAULT_FOLDER),
             username=text("username"),
             password=password or "",
             passphrase=passphrase or "",
@@ -106,7 +112,8 @@ class Settings:
             conflict_policy=policy,
             keep_snapshots=_as_int(values.get("keepSnapshots"), 10, 1, 100),
             auto_check=_as_bool(values.get("autoCheck"), True),
-            auto_interval=_as_int(values.get("autoInterval"), 0, 0, 1440),
+            auto_sync=_as_bool(values.get("autoSync"), True),
+            auto_interval=_as_int(values.get("autoInterval"), DEFAULT_AUTO_INTERVAL, 1, 1440),
             exclude_keys=default_exclude_text() if exclude_keys is None else str(exclude_keys),
             exclude_plugins=text("excludePlugins"),
             state_dir=text("stateDirectory").strip(),
@@ -125,7 +132,8 @@ class Settings:
             policy = "ask"
         exclude_keys = get("EXCLUDE_KEYS")
         return cls(
-            url=get("URL", "").strip(),
+            url=get("URL", DEFAULT_URL).strip(),
+            folder=get("FOLDER", DEFAULT_FOLDER),
             username=get("USERNAME", ""),
             password=get("PASSWORD", ""),
             passphrase=get("PASSPHRASE", ""),
@@ -136,13 +144,25 @@ class Settings:
             conflict_policy=policy,
             keep_snapshots=_as_int(get("KEEP_SNAPSHOTS"), 10, 1, 100),
             auto_check=_as_bool(get("AUTO_CHECK"), True),
-            auto_interval=_as_int(get("AUTO_INTERVAL"), 0, 0, 1440),
+            auto_sync=_as_bool(get("AUTO_SYNC"), True),
+            auto_interval=_as_int(get("AUTO_INTERVAL"), DEFAULT_AUTO_INTERVAL, 1, 1440),
             exclude_keys=default_exclude_text() if exclude_keys is None else exclude_keys,
             exclude_plugins=get("EXCLUDE_PLUGINS", ""),
             state_dir=get("STATE_DIR", "").strip(),
         )
 
     # -- derived values --------------------------------------------------
+
+    def resolved_url(self):
+        """Base URL with the sync folder appended (e.g. https://dav.jianguoyun.com/dav/winc/)."""
+        base = self.url.strip()
+        folder = self.folder.strip().strip("/")
+        if not base or not folder:
+            return base
+        trimmed = base.rstrip("/")
+        if trimmed.endswith("/" + folder):
+            return trimmed + "/"
+        return trimmed + "/" + folder + "/"
 
     def key_patterns(self):
         return parse_patterns(self.exclude_keys)
@@ -172,10 +192,10 @@ class Settings:
         return (host or "device")[:64]
 
     def configured(self):
-        return bool(self.url.strip())
+        return bool(self.url.strip() and self.username.strip() and self.password)
 
     def validate(self):
-        check_url(self.url)
+        check_url(self.resolved_url())
         if not self.include_settings and not self.include_plugins:
             raise SyncError(
                 msg(
@@ -278,7 +298,7 @@ class Engine:
 
     def make_client(self):
         return WebDAVClient(
-            check_url(self.settings.url),
+            check_url(self.settings.resolved_url()),
             self.settings.username,
             self.settings.password,
             timeout=30,
@@ -743,7 +763,7 @@ class Engine:
 
     def list_history(self):
         settings = self.settings
-        check_url(settings.url)
+        check_url(settings.resolved_url())
         client = self.make_client()
         remote = self.make_remote(client)
         latest = remote.get_latest()

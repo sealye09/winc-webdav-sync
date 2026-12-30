@@ -160,6 +160,7 @@ class ServeModeTests(unittest.TestCase):
     def settings_for(self, device):
         return {
             "url": device.url,
+            "folder": "",
             "username": "admin",
             "deviceName": device.name,
             "dataDirectory": device.data_dir,
@@ -400,6 +401,7 @@ class CliModeTests(unittest.TestCase):
         env.update(
             {
                 "WDS_URL": device.url,
+                "WDS_FOLDER": "",
                 "WDS_USERNAME": "admin",
                 "WDS_PASSWORD": password,
                 "WDS_PASSPHRASE": "",

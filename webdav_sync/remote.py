@@ -296,8 +296,8 @@ def check_url(url):
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise SyncError(
             msg(
-                "WebDAV 地址无效：需要以 https:// 开头，例如 https://dav.jianguoyun.com/dav/winc-sync/",
-                "Invalid WebDAV URL: it must start with https://, e.g. https://dav.jianguoyun.com/dav/winc-sync/",
+                "WebDAV 地址无效：需要以 https:// 开头，例如 https://dav.jianguoyun.com/dav",
+                "Invalid WebDAV URL: it must start with https://, e.g. https://dav.jianguoyun.com/dav",
             )
         )
     if parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
