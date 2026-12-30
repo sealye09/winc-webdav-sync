@@ -1,0 +1,204 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "id": "dev.webdav-sync",
+  "name": "%plugin.name%",
+  "description": "%plugin.description%",
+  "version": "0.1.0",
+  "winc": ">=0.4.0",
+  "license": "MIT",
+  "categories": ["tools"],
+  "permissions": [
+    { "kind": "process", "command": "python3" },
+    { "kind": "file", "scope": "all" }
+  ],
+  "main": {
+    "command": "python3 -B ${plugin:dir}/main.py",
+    "files": [
+      "webdav_sync/__init__.py",
+      "webdav_sync/crypto.py",
+      "webdav_sync/engine.py",
+      "webdav_sync/exclude.py",
+      "webdav_sync/i18n.py",
+      "webdav_sync/jsonc.py",
+      "webdav_sync/manifest.py",
+      "webdav_sync/merge.py",
+      "webdav_sync/remote.py",
+      "webdav_sync/rpc.py",
+      "webdav_sync/state.py",
+      "webdav_sync/ui.py",
+      "webdav_sync/util.py",
+      "webdav_sync/webdav.py"
+    ]
+  },
+  "contributes": {
+    "settings": [
+      {
+        "key": "url",
+        "title": "%setting.url.title%",
+        "description": "%setting.url.description%",
+        "type": "string",
+        "default": "",
+        "placeholder": "https://dav.jianguoyun.com/dav/winc-sync/"
+      },
+      {
+        "key": "username",
+        "title": "%setting.username.title%",
+        "description": "%setting.username.description%",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "password",
+        "title": "%setting.password.title%",
+        "description": "%setting.password.description%",
+        "type": "secret"
+      },
+      {
+        "key": "passphrase",
+        "title": "%setting.passphrase.title%",
+        "description": "%setting.passphrase.description%",
+        "type": "secret"
+      },
+      {
+        "key": "deviceName",
+        "title": "%setting.deviceName.title%",
+        "description": "%setting.deviceName.description%",
+        "type": "string",
+        "default": "",
+        "placeholder": "%setting.deviceName.placeholder%"
+      },
+      {
+        "key": "dataDirectory",
+        "title": "%setting.dataDirectory.title%",
+        "description": "%setting.dataDirectory.description%",
+        "type": "string",
+        "default": "",
+        "placeholder": "%setting.dataDirectory.placeholder%"
+      },
+      {
+        "key": "includeSettings",
+        "title": "%setting.includeSettings.title%",
+        "description": "%setting.includeSettings.description%",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "includePlugins",
+        "title": "%setting.includePlugins.title%",
+        "description": "%setting.includePlugins.description%",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "conflictPolicy",
+        "title": "%setting.conflictPolicy.title%",
+        "description": "%setting.conflictPolicy.description%",
+        "type": "choice",
+        "options": ["ask", "local", "remote"],
+        "optionLabels": [
+          "%setting.conflictPolicy.option.ask%",
+          "%setting.conflictPolicy.option.local%",
+          "%setting.conflictPolicy.option.remote%"
+        ],
+        "default": "ask"
+      },
+      {
+        "key": "keepSnapshots",
+        "title": "%setting.keepSnapshots.title%",
+        "description": "%setting.keepSnapshots.description%",
+        "type": "number",
+        "default": 10,
+        "min": 1,
+        "max": 100,
+        "integer": true
+      },
+      {
+        "key": "autoCheck",
+        "title": "%setting.autoCheck.title%",
+        "description": "%setting.autoCheck.description%",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "autoInterval",
+        "title": "%setting.autoInterval.title%",
+        "description": "%setting.autoInterval.description%",
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "max": 1440,
+        "integer": true
+      },
+      {
+        "key": "excludeKeys",
+        "title": "%setting.excludeKeys.title%",
+        "description": "%setting.excludeKeys.description%",
+        "type": "string",
+        "default": "ai/apiKey\nnetwork/proxy\nremote/hosts\nremote/env\nremote/gitIdentity\nterminal/shell\nterminal/shells\nlsp/commands\nformat/commands\nformat/fixCommands\nplugins/dev\nplugins/settings/dev.webdav-sync",
+        "multiline": true
+      },
+      {
+        "key": "excludePlugins",
+        "title": "%setting.excludePlugins.title%",
+        "description": "%setting.excludePlugins.description%",
+        "type": "string",
+        "default": "",
+        "multiline": true,
+        "placeholder": "dev.webdav-sync"
+      },
+      {
+        "key": "stateDirectory",
+        "title": "%setting.stateDirectory.title%",
+        "description": "%setting.stateDirectory.description%",
+        "type": "string",
+        "default": "",
+        "placeholder": "%setting.stateDirectory.placeholder%"
+      }
+    ],
+    "pages": [
+      {
+        "id": "sync",
+        "title": "%page.sync.title%",
+        "icon": "winc:sync"
+      }
+    ],
+    "buttons": [
+      {
+        "command": "page:dev.webdav-sync.sync",
+        "where": "tabBar",
+        "title": "%button.open.title%",
+        "icon": "winc:sync"
+      }
+    ],
+    "commands": [
+      {
+        "id": "sync-now",
+        "title": "%command.syncNow.title%",
+        "command": "python3",
+        "args": ["-B", "${plugin:dir}/main.py", "--cli", "sync"],
+        "shell": false,
+        "in": "background",
+        "stdin": "none",
+        "output": "notify",
+        "save": "none",
+        "env": {
+          "WDS_URL": "${setting:url}",
+          "WDS_USERNAME": "${setting:username}",
+          "WDS_PASSWORD": "${setting:password}",
+          "WDS_PASSPHRASE": "${setting:passphrase}",
+          "WDS_DEVICE_NAME": "${setting:deviceName}",
+          "WDS_DATA_DIR": "${setting:dataDirectory}",
+          "WDS_INCLUDE_SETTINGS": "${setting:includeSettings}",
+          "WDS_INCLUDE_PLUGINS": "${setting:includePlugins}",
+          "WDS_CONFLICT_POLICY": "${setting:conflictPolicy}",
+          "WDS_KEEP_SNAPSHOTS": "${setting:keepSnapshots}",
+          "WDS_EXCLUDE_KEYS": "${setting:excludeKeys}",
+          "WDS_EXCLUDE_PLUGINS": "${setting:excludePlugins}",
+          "WDS_STATE_DIR": "${setting:stateDirectory}"
+        }
+      }
+    ]
+  }
+}

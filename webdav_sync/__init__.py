@@ -1,0 +1,9 @@
+"""WebDAV Sync: synchronize Winc user settings and installed plugins through WebDAV."""
+
+PLUGIN_ID = "dev.webdav-sync"
+VERSION = "0.1.0"
+FORMAT = 1
+
+
+class SyncError(Exception):
+    """An error whose message is shown to the user."""
