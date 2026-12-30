@@ -170,7 +170,7 @@ class ServeModeTests(unittest.TestCase):
             "keepSnapshots": 10,
             "autoCheck": True,
             "autoInterval": 0,
-            "excludeKeys": "ai/apiKey\nplugins/settings/dev.webdav-sync",
+            "excludeKeys": "ai/apiKey\nplugins/settings/seal.webdav-sync",
             "excludePlugins": "",
         }
 
@@ -188,7 +188,7 @@ class ServeModeTests(unittest.TestCase):
                     "params": {
                         "protocol": 1,
                         "version": "0.4.0",
-                        "plugin": "dev.webdav-sync",
+                        "plugin": "seal.webdav-sync",
                         "locale": "zh-CN",
                         "settings": self.settings_for(a),
                     },
@@ -256,7 +256,7 @@ class ServeModeTests(unittest.TestCase):
                     "params": {
                         "protocol": 1,
                         "version": "0.4.0",
-                        "plugin": "dev.webdav-sync",
+                        "plugin": "seal.webdav-sync",
                         "locale": "en-US",
                         "settings": self.settings_for(a),
                     },

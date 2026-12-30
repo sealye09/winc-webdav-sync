@@ -27,7 +27,7 @@ BASE_CONFIG = """{
   "plugins": {
     "active": {"acme.alpha": true},
     "settings": {
-      "dev.webdav-sync": {"url": "https://local.invalid/"},
+      "seal.webdav-sync": {"url": "https://local.invalid/"},
       "acme.alpha": {"level": 2},
     },
   },
@@ -156,7 +156,7 @@ class FirstSyncTests(SyncTestCase):
         self.assertEqual(snap.config["editor"], {"fontSize": 14, "tabSize": 2})
         self.assertNotIn("apiKey", snap.config.get("ai", {}))
         self.assertEqual(snap.config["ai"], {"model": "m1"})
-        self.assertNotIn("dev.webdav-sync", snap.config["plugins"]["settings"])
+        self.assertNotIn("seal.webdav-sync", snap.config["plugins"]["settings"])
         self.assertEqual(snap.config["plugins"]["settings"]["acme.alpha"], {"level": 2})
         self.assertEqual(sorted(snap.manifest["plugins"]), ["acme.alpha", "acme.beta"])
         self.assertEqual(snap.manifest["plugins"]["acme.alpha"]["version"], "1.0.0")

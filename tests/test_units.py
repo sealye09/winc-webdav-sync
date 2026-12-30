@@ -48,15 +48,15 @@ class ExcludeTests(unittest.TestCase):
         self.assertFalse(exclude.pattern_matches("ai/apiKey", ("ai",)))
         self.assertTrue(exclude.pattern_matches("remote/env", ("remote", "env", "PATH")))
         self.assertTrue(
-            exclude.pattern_matches("plugins/settings/dev.webdav-sync", ("plugins", "settings", "dev.webdav-sync"))
+            exclude.pattern_matches("plugins/settings/seal.webdav-sync", ("plugins", "settings", "seal.webdav-sync"))
         )
         self.assertTrue(
             exclude.pattern_matches(
-                "plugins/settings/dev.webdav-sync", ("plugins", "settings", "dev.webdav-sync", "url")
+                "plugins/settings/seal.webdav-sync", ("plugins", "settings", "seal.webdav-sync", "url")
             )
         )
         self.assertTrue(exclude.pattern_matches("plugins/dev", ("plugins", "dev", "x")))
-        self.assertTrue(exclude.pattern_matches("plugins.*", ("plugins", "dev.webdav-sync")))
+        self.assertTrue(exclude.pattern_matches("plugins.*", ("plugins", "seal.webdav-sync")))
         self.assertTrue(exclude.pattern_matches("plugins/*", ("plugins", "x")))
         self.assertTrue(exclude.pattern_matches("network/**", ("network", "proxy", "https")))
         self.assertTrue(exclude.pattern_matches("network.proxy", ("network", "proxy")))

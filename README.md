@@ -2,7 +2,7 @@
 
 把 Winc 的设置（`config.json`）和已安装插件（`plugins/`）同步到任意 WebDAV 服务器，支持多设备三路合并、冲突处理、历史快照与恢复、可选端到端加密。
 
-- 插件 ID：`dev.webdav-sync`
+- 插件 ID：`seal.webdav-sync`
 - 运行环境：Winc ≥ 0.4.0，Python 3（仅标准库，无需安装依赖）
 
 ## 配置
@@ -41,7 +41,7 @@ lsp/commands
 format/commands
 format/fixCommands
 plugins/dev
-plugins/settings/dev.webdav-sync
+plugins/settings/seal.webdav-sync
 ```
 
 规则：用 `/` 分隔各级键（推荐）；不含 `/` 时也可用 `.` 分隔。`*` 匹配单个片段的通配，末尾 `**` 匹配任意深度。模式命中某个键时，该键及其整个子树都不参与同步——不会上传，也不会被远端覆盖（始终保留本机值）。以 `#` 开头的行是注释。**清空此设置会同步全部配置，包括 API Key 等机密。**

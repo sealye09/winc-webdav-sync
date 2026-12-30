@@ -2,7 +2,7 @@
   "$schema": "https://winc.si/schema/plugin.schema.json",
   "manifestVersion": 1,
   "type": "code",
-  "id": "dev.webdav-sync",
+  "id": "seal.webdav-sync",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
   "version": "0.1.0",
@@ -136,7 +136,7 @@
         "title": "%setting.excludeKeys.title%",
         "description": "%setting.excludeKeys.description%",
         "type": "string",
-        "default": "ai/apiKey\nnetwork/proxy\nremote/hosts\nremote/env\nremote/gitIdentity\nterminal/shell\nterminal/shells\nlsp/commands\nformat/commands\nformat/fixCommands\nplugins/dev\nplugins/settings/dev.webdav-sync",
+        "default": "ai/apiKey\nnetwork/proxy\nremote/hosts\nremote/env\nremote/gitIdentity\nterminal/shell\nterminal/shells\nlsp/commands\nformat/commands\nformat/fixCommands\nplugins/dev\nplugins/settings/seal.webdav-sync",
         "multiline": true
       },
       {
@@ -146,7 +146,7 @@
         "type": "string",
         "default": "",
         "multiline": true,
-        "placeholder": "dev.webdav-sync"
+        "placeholder": "seal.webdav-sync"
       },
       {
         "key": "stateDirectory",
@@ -166,7 +166,7 @@
     ],
     "buttons": [
       {
-        "command": "page:dev.webdav-sync.sync",
+        "command": "page:seal.webdav-sync.sync",
         "where": "tabBar",
         "title": "%button.open.title%",
         "icon": "winc:sync"
