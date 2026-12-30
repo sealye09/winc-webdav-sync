@@ -1,6 +1,6 @@
 [project]
 name = "winc-webdav-sync"
-version = "0.2.0"
+version = "0.2.1"
 description = "Winc plugin: sync Winc settings and installed plugins through WebDAV with three-way merges"
 readme = "README.md"
 license = "MIT"
@@ -57,7 +57,7 @@ line-ending = "auto"
 python-version = "3.10"
 
 [tool.ty.src]
-include = ["main.py", "webdav_sync", "tests"]
+include = ["main.py", "webdav_sync", "scripts", "tests"]
 exclude = ["tests/fixtures"]
 
 [tool.ty.rules]

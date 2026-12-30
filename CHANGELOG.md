@@ -1,9 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- Default local state directory is named exactly after the plugin id: `%LOCALAPPDATA%\seal.webdav-sync` on Windows (`seal.webdav-sync` under the user state directory on macOS/Linux), without a `winc-` prefix. State kept in the old `winc-webdav-sync` folder is not migrated automatically.
+
 ## 0.2.0
 
 - Renamed the plugin id to `seal.webdav-sync` (page command id, the default excluded settings entry, docs and tests follow it).
-- The default local state directory is now named after the plugin id: `%LOCALAPPDATA%\seal.webdav-sync` on Windows (on macOS/Linux `seal.webdav-sync` under the user state directory). State kept in the old `winc-webdav-sync` folder is not migrated automatically.
+- Default local state directory follows the plugin id.
 - Development tooling: uv project (`pyproject.toml`, `uv.lock`), `ruff` + `ty` checks and a lefthook pre-commit hook.
 
 ## 0.1.0

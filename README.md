@@ -117,6 +117,19 @@ lefthook run pre-commit --all-files               # 手动对全部文件运行
 lefthook run pre-commit --file main.py            # 手动对指定文件运行
 ```
 
+### 升级版本
+
+版本号记录在 `webdav_sync/__init__.py`（`VERSION`，当前版本的来源）、`plugin.json`、`pyproject.toml`、`uv.lock` 和 `CHANGELOG.md`。不要手动逐个修改，请使用脚本统一升级（会同步刷新 `uv.lock`）：
+
+```
+uv run python scripts/bump_version.py patch                 # 0.2.1 → 0.2.2
+uv run python scripts/bump_version.py minor                 # 0.2.1 → 0.3.0
+uv run python scripts/bump_version.py 0.3.0 --note "新增…"  # 指定版本；--note 作为 CHANGELOG 条目（可重复）
+uv run python scripts/bump_version.py --check               # 只校验各处版本号是否一致
+```
+
+`CHANGELOG.md` 里已存在对应 `## X.Y.Z` 小节时脚本不会改动它；不存在时会自动插入新小节（未提供 `--note` 时写入一行 `TODO` 占位）。
+
 测试使用内置的内存 WebDAV 服务器（`tests/davserver.py`），覆盖 JSONC/排除规则/合并算法/加密测试向量（RFC 8439）以及多设备同步、冲突、412 重试、历史恢复、加密、界面状态机、进程级 JSON-RPC 协议与 CLI 模式等端到端场景。
 
 ## 已知限制
