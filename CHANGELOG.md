@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Windows 上改用 `python` 启动插件进程与命令面板命令（macOS/Linux 仍为 `python3`），修复 Windows 上未安装 `python3` 别名时插件以退出码 9009 结束的问题。
+
 ## 0.2.1
 
 - Default local state directory is named exactly after the plugin id: `%LOCALAPPDATA%\seal.webdav-sync` on Windows (`seal.webdav-sync` under the user state directory on macOS/Linux), without a `winc-` prefix. State kept in the old `winc-webdav-sync` folder is not migrated automatically.

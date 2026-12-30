@@ -1,7 +1,7 @@
 """WebDAV Sync: synchronize Winc user settings and installed plugins through WebDAV."""
 
 PLUGIN_ID = "seal.webdav-sync"
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 FORMAT = 1
 
 

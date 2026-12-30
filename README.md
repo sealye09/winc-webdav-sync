@@ -3,7 +3,7 @@
 把 Winc 的设置（`config.json`）和已安装插件（`plugins/`）同步到任意 WebDAV 服务器，支持多设备三路合并、冲突处理、历史快照与恢复、可选端到端加密。
 
 - 插件 ID：`seal.webdav-sync`
-- 运行环境：Winc ≥ 0.4.0，Python 3（仅标准库，无需安装依赖）
+- 运行环境：Winc ≥ 0.4.0，Python 3（仅标准库，无需安装依赖）。macOS/Linux 使用 PATH 中的 `python3`，Windows 使用 PATH 中的 `python`（须为 Python 3.10+，若缺少会在启动时以退出码 9009 结束）
 
 ## 配置
 

@@ -5,16 +5,20 @@
   "id": "seal.webdav-sync",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "winc": ">=0.4.0",
   "license": "MIT",
   "categories": ["tools"],
   "permissions": [
     { "kind": "process", "command": "python3" },
+    { "kind": "process", "command": "python" },
     { "kind": "file", "scope": "all" }
   ],
   "main": {
-    "command": "python3 -B ${plugin:dir}/main.py",
+    "command": {
+      "default": "python3 -B ${plugin:dir}/main.py",
+      "windows": "python -B ${plugin:dir}/main.py"
+    },
     "files": [
       "webdav_sync/__init__.py",
       "webdav_sync/crypto.py",
@@ -176,7 +180,10 @@
       {
         "id": "sync-now",
         "title": "%command.syncNow.title%",
-        "command": "python3",
+        "command": {
+          "default": "python3",
+          "windows": "python"
+        },
         "args": ["-B", "${plugin:dir}/main.py", "--cli", "sync"],
         "shell": false,
         "in": "background",
