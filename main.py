@@ -121,6 +121,10 @@ def _cli(argv):
             result = engine.upload()
             _out(result.message)
             return 0
+        if command == "pull":
+            result = engine.pull_latest()
+            _out(result.message)
+            return 0
         if command == "history":
             info = engine.list_history()
             if not info["snapshots"]:
@@ -162,7 +166,7 @@ def main(argv=None):
         return _cli(argv[1:])
     if argv and argv[0] in ("--help", "-h"):
         _out(
-            "winc-webdav-sync: run without arguments to serve the Winc plugin protocol, or --cli <sync|check|upload|history|restore|test>"
+            "winc-webdav-sync: run without arguments to serve the Winc plugin protocol, or --cli <sync|check|upload|pull|history|restore|test>"
         )
         return 0
     return serve()

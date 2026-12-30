@@ -39,6 +39,7 @@ class PageState:
         self.message = None  # {"text": str, "tone": str}
         self.plan = None
         self.confirm_upload = False
+        self.confirm_pull = False
         self.show_history = False
         self.history = None
         self.history_loading = False
@@ -205,12 +206,14 @@ class Ui:
                 state.selected_change = None if state.selected_change == item else item
             self._render(pkey)
             return
-        if click_id == "history":
+        if click_id == "history-list":
             if item:
                 state.selected_snapshot = None if state.selected_snapshot == item else item
                 state.confirm_restore = False
                 self._render(pkey)
-            elif not state.busy:
+            return
+        if click_id == "history":
+            if not state.busy:
                 self._run_history_task(pkey)
             return
         if state.busy:
@@ -227,12 +230,14 @@ class Ui:
             return
         if click_id == "sync":
             state.confirm_upload = False
+            state.confirm_pull = False
             self._run_sync_task(pkey)
         elif click_id == "check":
             self._run_check_task(pkey)
         elif click_id == "test":
             self._run_test_task(pkey)
         elif click_id == "upload":
+            state.confirm_pull = False
             state.confirm_upload = True
             self._render(pkey)
         elif click_id == "upload-cancel":
@@ -241,8 +246,16 @@ class Ui:
         elif click_id == "upload-confirm":
             state.confirm_upload = False
             self._run_upload_task(pkey)
-        elif click_id == "history":
-            self._run_history_task(pkey)
+        elif click_id == "pull":
+            state.confirm_upload = False
+            state.confirm_pull = True
+            self._render(pkey)
+        elif click_id == "pull-cancel":
+            state.confirm_pull = False
+            self._render(pkey)
+        elif click_id == "pull-confirm":
+            state.confirm_pull = False
+            self._run_pull_task(pkey)
         elif click_id == "restore":
             if state.selected_snapshot:
                 state.confirm_restore = True
@@ -317,6 +330,7 @@ class Ui:
         state.busy_text = msg("正在检查远端…", "Checking the remote…")
         state.message = None
         state.confirm_upload = False
+        state.confirm_pull = False
         self._render(pkey)
         engine = self._engine(settings)
         engine.on_progress = lambda text: self._progress(pkey, text)
@@ -365,6 +379,7 @@ class Ui:
         state.busy_text = msg("正在同步…", "Syncing…")
         state.message = None
         state.confirm_upload = False
+        state.confirm_pull = False
         self._render(pkey)
         engine = self._engine(settings)
         engine.on_progress = lambda text: self._progress(pkey, text)
@@ -433,6 +448,35 @@ class Ui:
             state.busy = False
             self._render(pkey)
 
+    def _run_pull_task(self, pkey):
+        state = self.pages.get(pkey)
+        if state is None or state.busy:
+            return
+        settings = self._settings()
+        if not settings.configured():
+            return
+        state.busy = True
+        state.busy_text = msg("正在拉取最新快照…", "Pulling the latest snapshot…")
+        state.message = None
+        self._render(pkey)
+        engine = self._engine(settings)
+        engine.on_progress = lambda text: self._progress(pkey, text)
+        try:
+            result = engine.pull_latest()
+            self.last_result = {"status": "ok", "time": iso(now_utc()), "message": result.message}
+            state.message = {"text": result.message, "tone": "success"}
+            state.plan = None
+            state.history = None
+            self.decisions.clear()
+        except Exception as exc:
+            text = self._fail_text(exc)
+            self.last_result = {"status": "error", "time": iso(now_utc()), "message": text}
+            state.message = {"text": text, "tone": "error"}
+        self._refresh_status()
+        if pkey in self.pages:
+            state.busy = False
+            self._render(pkey)
+
     def _run_test_task(self, pkey):
         state = self.pages.get(pkey)
         if state is None or state.busy:
@@ -462,6 +506,7 @@ class Ui:
         state.history_loading = True
         state.confirm_restore = False
         state.confirm_upload = False
+        state.confirm_pull = False
         self._render(pkey)
         try:
             info = self._engine(settings).list_history()
@@ -860,6 +905,13 @@ class Ui:
                     {"type": "button", "id": "check", "text": msg("检查更改", "Check"), "disabled": disabled},
                     {
                         "type": "button",
+                        "id": "pull",
+                        "text": msg("拉取最新", "Pull latest"),
+                        "subtle": True,
+                        "disabled": disabled,
+                    },
+                    {
+                        "type": "button",
                         "id": "upload",
                         "text": msg("强制上传", "Force upload"),
                         "subtle": True,
@@ -888,6 +940,43 @@ class Ui:
 
         if state.message:
             nodes.append({"type": "text", "tone": state.message.get("tone", "info"), "text": state.message["text"]})
+
+        if state.confirm_pull and not state.busy and configured:
+            nodes.append(
+                {
+                    "type": "box",
+                    "style": "card",
+                    "children": [
+                        {
+                            "type": "text",
+                            "tone": "warning",
+                            "text": msg(
+                                "拉取最新会下载远端的当前最新快照并覆盖本机的设置和已安装插件（快照中没有的插件会被移除，被排除的键和插件保持不动），本机当前状态会先备份。",
+                                "Pull latest downloads the current remote latest snapshot and overwrites local settings and installed plugins (plugins missing from it are removed; excluded keys and plugins stay untouched); the current local state is backed up first.",
+                            ),
+                        },
+                        {
+                            "type": "box",
+                            "direction": "row",
+                            "gap": 8,
+                            "children": [
+                                {
+                                    "type": "button",
+                                    "id": "pull-confirm",
+                                    "text": msg("确认拉取", "Pull"),
+                                    "primary": True,
+                                },
+                                {
+                                    "type": "button",
+                                    "id": "pull-cancel",
+                                    "text": msg("取消", "Cancel"),
+                                    "subtle": True,
+                                },
+                            ],
+                        },
+                    ],
+                }
+            )
 
         if state.confirm_upload and not state.busy and configured:
             nodes.append(
@@ -1406,7 +1495,7 @@ class Ui:
                     "tooltip": name,
                 }
             )
-        tree = {"type": "tree", "id": "history", "items": items}
+        tree = {"type": "tree", "id": "history-list", "items": items}
         if state.selected_snapshot and any(item["id"] == state.selected_snapshot for item in items):
             tree["selected"] = state.selected_snapshot
         nodes.append(tree)

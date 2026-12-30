@@ -6,6 +6,7 @@
   "command.syncNow.title": "WebDAV Sync: Sync now",
   "command.check.title": "WebDAV Sync: Check for changes",
   "command.upload.title": "WebDAV Sync: Force upload",
+  "command.pull.title": "WebDAV Sync: Pull latest",
   "command.history.title": "WebDAV Sync: History",
   "command.test.title": "WebDAV Sync: Test connection",
   "setting.url.title": "WebDAV URL",

@@ -472,6 +472,13 @@ class CliModeTests(unittest.TestCase):
         latest = json.loads(self.server.store.get_file("/dav/root/latest.json")[0].decode("utf-8"))
         self.assertEqual(latest["device"], "A")
 
+        # Pull latest overwrites B's diverged local state with A's latest snapshot.
+        self.assertEqual(b.config()["theme"], "b-theme")
+        code, out, err = self.run_cli(b, "pull")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("Pulled the latest remote snapshot", out)
+        self.assertEqual(b.config()["theme"], "a-theme")
+
         # Restore the first snapshot on A through the CLI.
         code, out, err = self.run_cli(a, "restore", first)
         self.assertEqual(code, 0, out + err)

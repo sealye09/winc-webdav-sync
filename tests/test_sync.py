@@ -185,6 +185,13 @@ class FirstSyncTests(SyncTestCase):
         self.assertFalse(again.uploaded)
         self.assertEqual(self.snapshot_names(), [latest.name])
 
+    def test_pull_latest_without_remote_snapshot(self):
+        a = self.device("A")
+        a.write_config({"theme": "paper"})
+        with self.assertRaises(SyncError):
+            a.engine().pull_latest()
+        self.assertEqual(a.config(), {"theme": "paper"})
+
     def test_plugin_exclude_and_disabled_sections(self):
         a = self.device("A")
         a.write_config({"theme": "paper", "x": 1})
@@ -696,7 +703,7 @@ class MultiDeviceTests(SyncTestCase):
         res = self.a.engine().sync()
         self.assertEqual(res.status, "ok")
         self.assertTrue(res.uploaded)
-        self.assertEqual(len(self.snapshot_names()), 3)  # keepSnapshots=10: nothing pruned
+        self.assertEqual(len(self.snapshot_names()), 3)  # keepSnapshots=20: nothing pruned
         res_b = self.b.engine().sync()
         self.assertEqual(res_b.status, "ok")
         self.assertEqual(self.b.config()["editor"]["fontSize"], 14)
@@ -706,6 +713,48 @@ class MultiDeviceTests(SyncTestCase):
     def test_restore_missing_snapshot(self):
         with self.assertRaises(SyncError):
             self.a.engine().restore("20000101-000000-ghost-abcd.zip")
+
+    def test_pull_latest_overwrites_local(self):
+        # A publishes a newer snapshot: different config, beta removed, gamma added.
+        cfg = self.a.config()
+        cfg["theme"] = "remote-theme"
+        cfg["editor"]["fontSize"] = 22
+        self.a.write_config(cfg)
+        shutil.rmtree(os.path.join(self.a.data_dir, "plugins", "acme.beta"))
+        self.a.add_plugin("acme.gamma", {"plugin.json": '{"id":"acme.gamma","version":"1.0.0"}', "main.py": "g\n"})
+        self.assertEqual(self.a.engine().sync().status, "ok")
+        latest = self.remote().get_latest().name
+
+        # B diverges locally before pulling.
+        cfg_b = self.b.config()
+        cfg_b["theme"] = "local-theme"
+        cfg_b["ai"] = {"apiKey": "sk-B-local", "model": "m1"}
+        self.b.write_config(cfg_b)
+        self.b.add_plugin("acme.local", {"main.py": "l\n"})
+
+        res = self.b.engine().pull_latest()
+        self.assertEqual(res.status, "ok")
+        self.assertEqual(res.snapshot, latest)
+        self.assertTrue(res.applied["config"])
+        self.assertIn({"id": "acme.beta", "action": "remove", "version": None}, res.applied["plugins"])
+        self.assertIn("acme.gamma", [item["id"] for item in res.applied["plugins"]])
+        self.assertEqual(self.b.config()["theme"], "remote-theme")
+        self.assertEqual(self.b.config()["editor"]["fontSize"], 22)
+        self.assertEqual(self.b.read_plugin("acme.alpha", "main.py"), "alpha-1\n")
+        self.assertTrue(self.b.plugin_exists("acme.gamma"))
+        self.assertFalse(self.b.plugin_exists("acme.beta"))
+        self.assertFalse(self.b.plugin_exists("acme.local"))
+        # Excluded local keys are kept.
+        self.assertEqual(self.b.config()["ai"]["apiKey"], "sk-B-local")
+        self.assertTrue(any("-pull" in name for name in self.b.backup_dirs()))
+
+        # The base now points at the pulled snapshot, so syncing does not upload or conflict.
+        names_before = self.snapshot_names()
+        again = self.b.engine().sync()
+        self.assertEqual(again.status, "ok")
+        self.assertFalse(again.uploaded)
+        self.assertEqual(self.snapshot_names(), names_before)
+        self.assertEqual(self.b.engine().pull_latest().applied, {"config": False, "plugins": []})
 
 
 class CliAndSettingsTests(SyncTestCase):
@@ -743,6 +792,7 @@ class CliAndSettingsTests(SyncTestCase):
         self.assertEqual(defaults.resolved_url(), "https://dav.jianguoyun.com/dav/winc/")
         self.assertTrue(defaults.auto_sync)
         self.assertEqual(defaults.auto_interval, 360)
+        self.assertEqual(defaults.keep_snapshots, 20)
         self.assertFalse(defaults.configured())
 
     def test_resolved_url_with_folder(self):
@@ -965,11 +1015,14 @@ class UiTests(SyncTestCase):
         # History: list, select, restore with confirmation.
         self.click(ui, "history")
         nodes = transport.last_nodes()
-        history_tree = next(n for n in walk(nodes) if n.get("type") == "tree" and n.get("id") == "history")
+        history_tree = next(n for n in walk(nodes) if n.get("type") == "tree" and n.get("id") == "history-list")
         names = [item["id"] for item in history_tree["items"]]
         self.assertIn(first.snapshot, names)
         self.assertIsNotNone(find_button(nodes, "history"))  # button still there
-        self.click(ui, "history", first.snapshot)
+        # Winc drops nodes whose id repeats an earlier clickable node, so all ids must be unique.
+        node_ids = [n["id"] for n in walk(nodes) if n.get("type") in ("button", "tree", "link") and n.get("id")]
+        self.assertEqual(len(node_ids), len(set(node_ids)))
+        self.click(ui, "history-list", first.snapshot)
         nodes = transport.last_nodes()
         self.assertIsNotNone(find_button(nodes, "restore"))
         self.click(ui, "restore")
@@ -991,6 +1044,31 @@ class UiTests(SyncTestCase):
         # Test connection button.
         self.click(ui, "test")
         self.assertIn("连接成功", " ".join(texts(transport.last_nodes())))
+
+    def test_pull_latest_ui_requires_confirmation(self):
+        a = self.device("A")
+        a.write_config({"theme": "remote-theme"})
+        a.engine().sync()
+        b = self.device("B")
+        b.engine().sync()
+        cfg_b = b.config()
+        cfg_b["theme"] = "local-theme"
+        b.write_config(cfg_b)
+        ui, transport = self.make_ui(b)
+        self.open_page(ui)
+        self.click(ui, "pull")
+        nodes = transport.last_nodes()
+        self.assertIsNotNone(find_button(nodes, "pull-confirm"))
+        self.assertEqual(b.config()["theme"], "local-theme")
+        self.click(ui, "pull-cancel")
+        self.assertIsNone(find_button(transport.last_nodes(), "pull-confirm"))
+        self.click(ui, "pull")
+        self.click(ui, "pull-confirm")
+        nodes = transport.last_nodes()
+        self.assertIn("已拉取远端最新快照", " ".join(texts(nodes)))
+        self.assertEqual(b.config()["theme"], "remote-theme")
+        status = [p for m, p in transport.notifications if m == "winc/setStatus"][-1]
+        self.assertIn("✓", status["text"])
 
     def test_conflict_ui_decisions(self):
         a = self.device("A")

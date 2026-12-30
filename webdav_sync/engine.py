@@ -79,7 +79,7 @@ class Settings:
     include_settings: bool = True
     include_plugins: bool = True
     conflict_policy: str = "ask"
-    keep_snapshots: int = 10
+    keep_snapshots: int = 20
     auto_check: bool = True
     auto_sync: bool = True
     auto_interval: int = DEFAULT_AUTO_INTERVAL
@@ -110,7 +110,7 @@ class Settings:
             include_settings=_as_bool(values.get("includeSettings"), True),
             include_plugins=_as_bool(values.get("includePlugins"), True),
             conflict_policy=policy,
-            keep_snapshots=_as_int(values.get("keepSnapshots"), 10, 1, 100),
+            keep_snapshots=_as_int(values.get("keepSnapshots"), 20, 1, 100),
             auto_check=_as_bool(values.get("autoCheck"), True),
             auto_sync=_as_bool(values.get("autoSync"), True),
             auto_interval=_as_int(values.get("autoInterval"), DEFAULT_AUTO_INTERVAL, 1, 1440),
@@ -142,7 +142,7 @@ class Settings:
             include_settings=_as_bool(get("INCLUDE_SETTINGS"), True),
             include_plugins=_as_bool(get("INCLUDE_PLUGINS"), True),
             conflict_policy=policy,
-            keep_snapshots=_as_int(get("KEEP_SNAPSHOTS"), 10, 1, 100),
+            keep_snapshots=_as_int(get("KEEP_SNAPSHOTS"), 20, 1, 100),
             auto_check=_as_bool(get("AUTO_CHECK"), True),
             auto_sync=_as_bool(get("AUTO_SYNC"), True),
             auto_interval=_as_int(get("AUTO_INTERVAL"), DEFAULT_AUTO_INTERVAL, 1, 1440),
@@ -779,6 +779,44 @@ class Engine:
         snapshots.sort(key=lambda item: 0 if item["latest"] else 1)
         return {"latest": latest.data if latest else None, "snapshots": snapshots}
 
+    def _apply_remote_snapshot(self, remote, snapshot_name, backup_kind):
+        """Download a remote snapshot and overwrite local settings/plugins with it."""
+        settings = self.settings
+        self._progress(msg("下载快照 %s…" % snapshot_name, "Downloading snapshot %s…" % snapshot_name))
+        zip_bytes = remote.download_snapshot(snapshot_name)
+        snapshot = read_snapshot(zip_bytes)
+        remote_config, remote_plugins = self._filter_remote(snapshot, settings)
+        local = self._scan_local()
+        local_plugins = local.manifest.get("plugins", {}) if settings.include_plugins else {}
+        target_plugins = remote_plugins if settings.include_plugins else {}
+        diff = plugin_actions(local_plugins, target_plugins) if settings.include_plugins else []
+        config_target = remote_config if (settings.include_settings and snapshot.config is not None) else None
+        config_changed = bool(
+            config_target is not None and not same(config_target, local.config if settings.include_settings else {})
+        )
+        applied = {"config": False, "plugins": []}
+        backup = None
+        if diff or config_changed:
+            backup = new_backup_dir(self.state_dir, backup_kind)
+            if diff:
+                apply_plugins(
+                    self.data_dir,
+                    target_plugins,
+                    local_plugins,
+                    snapshot,
+                    backup,
+                    staging_dir(self.state_dir),
+                    apply_plugins_enabled=True,
+                )
+                applied["plugins"] = [
+                    {"id": pid, "action": action, "version": version} for pid, action, version in diff
+                ]
+            if config_changed:
+                apply_config(self.data_dir, config_target, settings.key_patterns(), backup)
+                applied["config"] = True
+            cleanup_staging(self.state_dir)
+        return snapshot, remote_config, remote_plugins, applied, backup
+
     def restore(self, snapshot_name):
         """Apply a remote snapshot to the local data directory (settings and/or plugins)."""
         settings = self.settings
@@ -789,40 +827,9 @@ class Engine:
         try:
             client = self.make_client()
             remote = self.make_remote(client)
-            self._progress(msg("下载快照 %s…" % snapshot_name, "Downloading snapshot %s…" % snapshot_name))
-            zip_bytes = remote.download_snapshot(snapshot_name)
-            snapshot = read_snapshot(zip_bytes)
-            remote_config, remote_plugins = self._filter_remote(snapshot, settings)
-            local = self._scan_local()
-            local_plugins = local.manifest.get("plugins", {}) if settings.include_plugins else {}
-            target_plugins = remote_plugins if settings.include_plugins else {}
-            diff = plugin_actions(local_plugins, target_plugins) if settings.include_plugins else []
-            config_target = remote_config if (settings.include_settings and snapshot.config is not None) else None
-            config_changed = bool(
-                config_target is not None and not same(config_target, local.config if settings.include_settings else {})
+            _snapshot, _config, _plugins, applied, backup = self._apply_remote_snapshot(
+                remote, snapshot_name, "restore"
             )
-            applied = {"config": False, "plugins": []}
-            if diff or config_changed:
-                backup = new_backup_dir(self.state_dir, "restore")
-                if diff:
-                    apply_plugins(
-                        self.data_dir,
-                        target_plugins,
-                        local_plugins,
-                        snapshot,
-                        backup,
-                        staging_dir(self.state_dir),
-                        apply_plugins_enabled=True,
-                    )
-                    applied["plugins"] = [
-                        {"id": pid, "action": action, "version": version} for pid, action, version in diff
-                    ]
-                if config_changed:
-                    apply_config(self.data_dir, config_target, settings.key_patterns(), backup)
-                    applied["config"] = True
-                cleanup_staging(self.state_dir)
-            else:
-                backup = None
             if applied["config"] or applied["plugins"]:
                 parts = self._describe_applied(applied)
                 message = msg(
@@ -840,6 +847,58 @@ class Engine:
                 message += msg("（原状态已备份到 %s）" % backup, " (previous state backed up to %s)" % backup)
             self._progress(message)
             return SyncResult("ok", message, snapshot=snapshot_name, applied=applied)
+        finally:
+            lock.release()
+
+    def pull_latest(self):
+        """Overwrite local settings and plugins with the remote latest snapshot."""
+        settings = self.settings
+        settings.validate()
+        self._check_data_dir()
+        lock = SyncLock(self.state_dir)
+        lock.acquire()
+        try:
+            client = self.make_client()
+            remote = self.make_remote(client)
+            self._progress(msg("读取远端最新快照…", "Fetching the latest remote snapshot…"))
+            latest = remote.get_latest()
+            if latest is None:
+                raise SyncError(msg("远端还没有快照，无法拉取", "There is no snapshot on the remote to pull yet"))
+            snapshot_name = latest.name
+            _snapshot, remote_config, remote_plugins, applied, backup = self._apply_remote_snapshot(
+                remote, snapshot_name, "pull"
+            )
+            # Local now matches the remote latest, so remember it as the new sync base.
+            self._save_base(
+                snapshot_name,
+                latest.data.get("sha256", ""),
+                self._manifest_for(remote_config, remote_plugins),
+                remote_config or None,
+            )
+            if applied["config"] or applied["plugins"]:
+                parts = self._describe_applied(applied)
+                message = msg(
+                    "已拉取远端最新快照 %s：%s" % (snapshot_name, msg("，", ", ").join(parts)),
+                    "Pulled the latest remote snapshot %s: %s" % (snapshot_name, ", ".join(parts)),
+                )
+                if backup:
+                    message += msg("（原状态已备份到 %s）" % backup, " (previous state backed up to %s)" % backup)
+            else:
+                message = msg(
+                    "远端最新快照 %s 与本地当前状态一致，无需拉取" % snapshot_name,
+                    "The latest remote snapshot %s already matches the local state; nothing to pull" % snapshot_name,
+                )
+            state = load_state(self.state_dir)
+            record_last(self.state_dir, state, "ok", message, snapshot_name)
+            self._progress(message)
+            return SyncResult("ok", message, snapshot=snapshot_name, applied=applied)
+        except Exception as exc:
+            state = load_state(self.state_dir)
+            known = isinstance(exc, (SyncError, WebDAVError))
+            message = str(exc) if known else msg("拉取失败：%s" % exc, "Pull failed: %s" % exc)
+            record_last(self.state_dir, state, "error", message)
+            self._progress(msg("失败：", "Failed: ") + message)
+            raise
         finally:
             lock.release()
 
