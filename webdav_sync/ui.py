@@ -6,7 +6,9 @@ so UI state never needs locks.
 """
 
 import contextlib
+import difflib
 import json
+import os
 import threading
 import time
 
@@ -15,12 +17,17 @@ from .engine import Engine, Settings
 from .i18n import msg, set_locale
 from .rpc import RpcError
 from .state import SyncLog, load_state
-from .util import human_size, iso, local_time_text, now_utc, shorten
+from .util import human_size, iso, local_time_text, now_utc, safe_rel, sha256_bytes, shorten
 from .webdav import WebDAVError
 
 PAGE_ID = "sync"
 STATUS_ID = "sync"
 AUTO_TICK = 1.0
+MAX_CONFIG_VALUE_CHARS = 6000
+MAX_PLUGIN_DIFF_CHARS = 8000
+MAX_DIFF_FILES = 20
+MAX_FILES_LISTED = 40
+MAX_DIFF_FILE_BYTES = 512 * 1024
 
 
 class PageState:
@@ -325,6 +332,7 @@ class Ui:
             return
         state.busy = False
         state.plan = plan
+        state.selected_change = None
         self._prune_decisions(plan)
         if plan.conflicts:
             state.message = {
@@ -386,6 +394,7 @@ class Ui:
             try:
                 plan = engine.check(dict(self.decisions))
                 state.plan = plan
+                state.selected_change = None
                 self._prune_decisions(plan)
             except Exception:
                 pass
@@ -551,6 +560,7 @@ class Ui:
                 try:
                     plan = engine.check(dict(self.decisions))
                     state.plan = plan
+                    state.selected_change = None
                     self._prune_decisions(plan)
                 except Exception:
                     pass
@@ -913,7 +923,7 @@ class Ui:
 
         plan = state.plan
         if plan is not None and not state.busy:
-            self._append_plan_nodes(nodes, pkey, state, plan)
+            self._append_plan_nodes(nodes, pkey, state, plan, settings)
 
         if state.show_history and not state.busy:
             self._append_history_nodes(nodes, state)
@@ -924,7 +934,7 @@ class Ui:
             nodes.append({"type": "code", "language": "text", "text": "\n".join(lines)})
         return nodes
 
-    def _append_plan_nodes(self, nodes, pkey, state, plan):
+    def _append_plan_nodes(self, nodes, pkey, state, plan, settings):
         # Remote snapshot summary.
         if plan.latest is None:
             nodes.append(
@@ -1033,9 +1043,25 @@ class Ui:
                     }
                 )
             tree = {"type": "tree", "id": "changes", "items": items}
-            if state.selected_change and any(item["id"] == state.selected_change for item in items):
+            selected_change = None
+            if state.selected_change:
+                for index, change in enumerate(plan.changes):
+                    if "c-%d" % index == state.selected_change:
+                        selected_change = change
+                        break
+            if selected_change is not None:
                 tree["selected"] = state.selected_change
             nodes.append(tree)
+            nodes.append(
+                {
+                    "type": "text",
+                    "muted": True,
+                    "text": msg("点击列表项可查看完整更改内容。", "Select an item to view its full content."),
+                }
+            )
+            if selected_change is not None:
+                nodes.append({"type": "heading", "text": msg("更改内容", "Change content")})
+                self._append_change_detail(nodes, plan, selected_change, settings)
         elif not conflict_changes:
             nodes.append(
                 {
@@ -1046,6 +1072,298 @@ class Ui:
                     ),
                 }
             )
+
+    # -- change content detail -------------------------------------------
+
+    @staticmethod
+    def _clip_text(text, limit):
+        if len(text) <= limit:
+            return text
+        marker = msg("\n…（内容过长，已截断，原长 %d 字符）", "\n… (truncated, %d characters in total)") % len(text)
+        return text[: max(0, limit - len(marker))] + marker
+
+    @staticmethod
+    def _pretty_json(value):
+        try:
+            return json.dumps(value, ensure_ascii=False, indent=2)
+        except Exception:
+            return str(value)
+
+    @staticmethod
+    def _bytes_size(data):
+        if data is None:
+            return msg("（无）", "(none)")
+        return human_size(len(data))
+
+    def _append_value_block(self, children, label, value, present):
+        if not present:
+            children.append(
+                {
+                    "type": "text",
+                    "muted": True,
+                    "text": label + msg("：（无）", ": (none)"),
+                }
+            )
+            return
+        children.append({"type": "text", "text": label + msg("：", ": ")})
+        children.append(
+            {
+                "type": "code",
+                "language": "json",
+                "text": self._clip_text(self._pretty_json(value), MAX_CONFIG_VALUE_CHARS),
+            }
+        )
+
+    def _append_config_detail(self, children, change):
+        local_present = bool(change.get("localPresent"))
+        merged_present = bool(change.get("mergedPresent"))
+        self._append_value_block(children, msg("本地当前值", "Local (current)"), change.get("local"), local_present)
+        self._append_value_block(
+            children, msg("远端快照值", "Remote (snapshot)"), change.get("remote"), bool(change.get("remotePresent"))
+        )
+        if change.get("basePresent"):
+            self._append_value_block(children, msg("上次同步基线", "Last synced base"), change.get("base"), True)
+        if change.get("origin") == "conflict":
+            decision = change.get("decision")
+            if decision in ("local", "remote"):
+                label = (
+                    msg("已选择：保留本地", "Chosen: keep local")
+                    if decision == "local"
+                    else msg("已选择：保留远端", "Chosen: keep remote")
+                )
+                self._append_value_block(children, label, change.get("merged"), merged_present)
+        else:
+            merged = change.get("merged")
+            differs = (merged_present != local_present) or (merged_present and merged != change.get("local"))
+            if differs:
+                self._append_value_block(
+                    children,
+                    msg("合并结果（将写入本地）", "Merged result (will be applied locally)"),
+                    merged,
+                    merged_present,
+                )
+
+    def _plugin_state_line(self, label, state):
+        if not isinstance(state, dict):
+            return label + msg("：（未安装）", ": (not installed)")
+        version = state.get("version") or msg("未知版本", "unknown version")
+        files = state.get("files")
+        count = len(files) if isinstance(files, dict) else 0
+        return label + msg("：版本 %s，%d 个文件", ": version %s, %d files") % (version, count)
+
+    @staticmethod
+    def _local_plugin_bytes(data_dir, plugin_id, rel, digest):
+        try:
+            id_parts = safe_rel(plugin_id)
+            parts = safe_rel(rel)
+        except ValueError:
+            return None
+        path = os.path.join(data_dir, "plugins", *id_parts, *parts)
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except OSError:
+            return None
+        if digest is not None and sha256_bytes(data) != digest:
+            return None
+        return data
+
+    @staticmethod
+    def _remote_plugin_bytes(plan, plugin_id, rel, digest):
+        snapshot = getattr(plan, "snapshot", None)
+        files = getattr(snapshot, "files", None) if snapshot is not None else None
+        if not isinstance(files, dict):
+            return None
+        data = files.get("plugins/%s/%s" % (plugin_id, rel))
+        if not isinstance(data, bytes):
+            return None
+        if digest is not None and sha256_bytes(data) != digest:
+            return None
+        return data
+
+    @staticmethod
+    def _diff_lines(left, right, left_name, right_name, limit):
+        def split(data):
+            if data is None:
+                return []
+            if b"\x00" in data:
+                return None
+            try:
+                return data.decode("utf-8").splitlines()
+            except UnicodeDecodeError:
+                return None
+
+        left_lines = split(left)
+        right_lines = split(right)
+        if left_lines is None or right_lines is None:
+            return None
+        diff = list(
+            difflib.unified_diff(
+                left_lines,
+                right_lines,
+                fromfile=left_name if left is not None else "/dev/null",
+                tofile=right_name if right is not None else "/dev/null",
+                lineterm="",
+            )
+        )
+        if not diff:
+            return ""
+        return Ui._clip_text("\n".join(diff), limit)
+
+    def _append_plugin_detail(self, children, plan, change, settings):
+        local_state = change.get("local") if change.get("localPresent") else None
+        remote_state = change.get("remote") if change.get("remotePresent") else None
+        base_state = change.get("base") if change.get("basePresent") else None
+        children.append({"type": "text", "text": self._plugin_state_line(msg("本地", "Local"), local_state)})
+        children.append({"type": "text", "text": self._plugin_state_line(msg("远端", "Remote"), remote_state)})
+        if change.get("basePresent"):
+            children.append(
+                {
+                    "type": "text",
+                    "muted": True,
+                    "text": self._plugin_state_line(msg("上次同步基线", "Last synced base"), base_state),
+                }
+            )
+        local_files = local_state.get("files") if isinstance(local_state, dict) else {}
+        remote_files = remote_state.get("files") if isinstance(remote_state, dict) else {}
+        if not isinstance(local_files, dict):
+            local_files = {}
+        if not isinstance(remote_files, dict):
+            remote_files = {}
+        changed = [
+            rel for rel in sorted(set(local_files) | set(remote_files)) if local_files.get(rel) != remote_files.get(rel)
+        ]
+        local_version = local_state.get("version") if isinstance(local_state, dict) else None
+        remote_version = remote_state.get("version") if isinstance(remote_state, dict) else None
+        if not changed:
+            children.append(
+                {
+                    "type": "text",
+                    "muted": True,
+                    "text": msg("本地与远端的插件文件内容相同。", "Local and remote plugin files are identical."),
+                }
+            )
+            if local_version != remote_version:
+                children.append(
+                    {
+                        "type": "text",
+                        "text": msg("仅版本号不同：%s → %s", "Only the version differs: %s → %s")
+                        % (local_version or "?", remote_version or "?"),
+                    }
+                )
+            return
+
+        lines = []
+        for rel in changed[:MAX_FILES_LISTED]:
+            in_local = rel in local_files
+            in_remote = rel in remote_files
+            if in_remote and not in_local:
+                mark = "+ "
+            elif in_local and not in_remote:
+                mark = "- "
+            else:
+                mark = "~ "
+            lines.append(mark + rel)
+        if len(changed) > MAX_FILES_LISTED:
+            lines.append(msg("… 还有 %d 个文件", "… and %d more files") % (len(changed) - MAX_FILES_LISTED))
+        children.append(
+            {
+                "type": "text",
+                "muted": True,
+                "text": msg(
+                    "文件差异（本地 → 远端，共 %d 个文件；+ 仅远端有，- 仅本地有，~ 内容不同）",
+                    "File changes (local → remote, %d files; + remote only, - local only, ~ changed)",
+                )
+                % len(changed),
+            }
+        )
+        children.append({"type": "code", "language": "text", "text": "\n".join(lines)})
+
+        plugin_id = change["path"][0]
+        data_dir = settings.resolved_data_dir()
+        local_label = msg("本地", "local")
+        remote_label = msg("远端", "remote")
+        blocks = []
+        notes = []
+        budget = MAX_PLUGIN_DIFF_CHARS
+        shown_files = 0
+        skipped = 0
+        for rel in changed:
+            if budget <= 0 or shown_files >= MAX_DIFF_FILES:
+                skipped += 1
+                continue
+            left = None
+            right = None
+            missing = False
+            if rel in local_files:
+                left = self._local_plugin_bytes(data_dir, plugin_id, rel, local_files.get(rel))
+                if left is None:
+                    missing = True
+            if rel in remote_files:
+                right = self._remote_plugin_bytes(plan, plugin_id, rel, remote_files.get(rel))
+                if right is None:
+                    missing = True
+            if missing:
+                note = msg("无法读取 %s 的内容", "Cannot read the content of %s") % rel
+                notes.append(note)
+                budget -= len(note) + 1
+                continue
+            if (left is not None and len(left) > MAX_DIFF_FILE_BYTES) or (
+                right is not None and len(right) > MAX_DIFF_FILE_BYTES
+            ):
+                note = msg(
+                    "文件过大，未展开差异：%s（本地 %s，远端 %s）",
+                    "File too large to show a diff: %s (local %s, remote %s)",
+                ) % (rel, self._bytes_size(left), self._bytes_size(right))
+                notes.append(note)
+                budget -= len(note) + 1
+                continue
+            text = self._diff_lines(left, right, local_label + "/" + rel, remote_label + "/" + rel, budget)
+            if text is None:
+                note = msg(
+                    "二进制文件 %s：本地 %s，远端 %s",
+                    "Binary file %s: local %s, remote %s",
+                ) % (rel, self._bytes_size(left), self._bytes_size(right))
+                notes.append(note)
+                budget -= len(note) + 1
+                continue
+            if not text:
+                continue
+            blocks.append(text)
+            shown_files += 1
+            budget -= len(text) + 1
+        if blocks:
+            children.append({"type": "code", "language": "diff", "text": "\n".join(blocks)})
+        for note in notes[:MAX_FILES_LISTED]:
+            children.append({"type": "text", "muted": True, "text": note})
+        if len(notes) > MAX_FILES_LISTED:
+            children.append(
+                {
+                    "type": "text",
+                    "muted": True,
+                    "text": msg("… 还有 %d 条说明", "… and %d more notes") % (len(notes) - MAX_FILES_LISTED),
+                }
+            )
+        if skipped:
+            children.append(
+                {
+                    "type": "text",
+                    "muted": True,
+                    "text": msg("其余 %d 个文件未展开。", "%d more files are not expanded.") % skipped,
+                }
+            )
+
+    def _append_change_detail(self, nodes, plan, change, settings):
+        kind_label = msg("设置", "Setting") if change["kind"] == "config" else msg("插件", "Plugin")
+        children = [
+            {"type": "text", "mono": True, "text": "%s · %s" % (kind_label, self._change_title(change))},
+            {"type": "text", "muted": True, "text": self._origin_label(change)},
+        ]
+        if change["kind"] == "config":
+            self._append_config_detail(children, change)
+        else:
+            self._append_plugin_detail(children, plan, change, settings)
+        nodes.append({"type": "box", "style": "card", "children": children})
 
     def _append_history_nodes(self, nodes, state):
         nodes.append({"type": "heading", "text": msg("历史快照", "Snapshot history")})

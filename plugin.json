@@ -5,21 +5,27 @@
   "id": "seal.webdav-sync",
   "name": "%plugin.name%",
   "description": "%plugin.description%",
-  "version": "0.2.2",
+  "version": "0.2.4",
   "winc": ">=0.4.0",
   "license": "MIT",
   "categories": ["tools"],
   "permissions": [
     { "kind": "process", "command": "python3" },
-    { "kind": "process", "command": "python" },
+    { "kind": "process", "command": "cmd" },
     { "kind": "file", "scope": "all" }
   ],
   "main": {
     "command": {
       "default": "python3 -B ${plugin:dir}/main.py",
-      "windows": "python -B ${plugin:dir}/main.py"
+      "windows": "cmd /d /c ${plugin:dir}/scripts/run.cmd"
     },
     "files": [
+      "scripts/run.cmd",
+      "scripts/sync.cmd",
+      "scripts/check.cmd",
+      "scripts/upload.cmd",
+      "scripts/history.cmd",
+      "scripts/test.cmd",
       "webdav_sync/__init__.py",
       "webdav_sync/crypto.py",
       "webdav_sync/engine.py",
@@ -182,9 +188,140 @@
         "title": "%command.syncNow.title%",
         "command": {
           "default": "python3",
-          "windows": "python"
+          "windows": "cmd"
         },
-        "args": ["-B", "${plugin:dir}/main.py", "--cli", "sync"],
+        "args": {
+          "default": ["-B", "${plugin:dir}/main.py", "--cli", "sync"],
+          "windows": ["/d", "/c", "${plugin:dir}/scripts/sync.cmd"]
+        },
+        "shell": false,
+        "in": "background",
+        "stdin": "none",
+        "output": "notify",
+        "save": "none",
+        "env": {
+          "WDS_URL": "${setting:url}",
+          "WDS_USERNAME": "${setting:username}",
+          "WDS_PASSWORD": "${setting:password}",
+          "WDS_PASSPHRASE": "${setting:passphrase}",
+          "WDS_DEVICE_NAME": "${setting:deviceName}",
+          "WDS_DATA_DIR": "${setting:dataDirectory}",
+          "WDS_INCLUDE_SETTINGS": "${setting:includeSettings}",
+          "WDS_INCLUDE_PLUGINS": "${setting:includePlugins}",
+          "WDS_CONFLICT_POLICY": "${setting:conflictPolicy}",
+          "WDS_KEEP_SNAPSHOTS": "${setting:keepSnapshots}",
+          "WDS_EXCLUDE_KEYS": "${setting:excludeKeys}",
+          "WDS_EXCLUDE_PLUGINS": "${setting:excludePlugins}",
+          "WDS_STATE_DIR": "${setting:stateDirectory}"
+        }
+      },
+      {
+        "id": "check",
+        "title": "%command.check.title%",
+        "command": {
+          "default": "python3",
+          "windows": "cmd"
+        },
+        "args": {
+          "default": ["-B", "${plugin:dir}/main.py", "--cli", "check"],
+          "windows": ["/d", "/c", "${plugin:dir}/scripts/check.cmd"]
+        },
+        "shell": false,
+        "in": "background",
+        "stdin": "none",
+        "output": "notify",
+        "save": "none",
+        "env": {
+          "WDS_URL": "${setting:url}",
+          "WDS_USERNAME": "${setting:username}",
+          "WDS_PASSWORD": "${setting:password}",
+          "WDS_PASSPHRASE": "${setting:passphrase}",
+          "WDS_DEVICE_NAME": "${setting:deviceName}",
+          "WDS_DATA_DIR": "${setting:dataDirectory}",
+          "WDS_INCLUDE_SETTINGS": "${setting:includeSettings}",
+          "WDS_INCLUDE_PLUGINS": "${setting:includePlugins}",
+          "WDS_CONFLICT_POLICY": "${setting:conflictPolicy}",
+          "WDS_KEEP_SNAPSHOTS": "${setting:keepSnapshots}",
+          "WDS_EXCLUDE_KEYS": "${setting:excludeKeys}",
+          "WDS_EXCLUDE_PLUGINS": "${setting:excludePlugins}",
+          "WDS_STATE_DIR": "${setting:stateDirectory}"
+        }
+      },
+      {
+        "id": "upload",
+        "title": "%command.upload.title%",
+        "command": {
+          "default": "python3",
+          "windows": "cmd"
+        },
+        "args": {
+          "default": ["-B", "${plugin:dir}/main.py", "--cli", "upload"],
+          "windows": ["/d", "/c", "${plugin:dir}/scripts/upload.cmd"]
+        },
+        "shell": false,
+        "in": "background",
+        "stdin": "none",
+        "output": "notify",
+        "save": "none",
+        "env": {
+          "WDS_URL": "${setting:url}",
+          "WDS_USERNAME": "${setting:username}",
+          "WDS_PASSWORD": "${setting:password}",
+          "WDS_PASSPHRASE": "${setting:passphrase}",
+          "WDS_DEVICE_NAME": "${setting:deviceName}",
+          "WDS_DATA_DIR": "${setting:dataDirectory}",
+          "WDS_INCLUDE_SETTINGS": "${setting:includeSettings}",
+          "WDS_INCLUDE_PLUGINS": "${setting:includePlugins}",
+          "WDS_CONFLICT_POLICY": "${setting:conflictPolicy}",
+          "WDS_KEEP_SNAPSHOTS": "${setting:keepSnapshots}",
+          "WDS_EXCLUDE_KEYS": "${setting:excludeKeys}",
+          "WDS_EXCLUDE_PLUGINS": "${setting:excludePlugins}",
+          "WDS_STATE_DIR": "${setting:stateDirectory}"
+        }
+      },
+      {
+        "id": "history",
+        "title": "%command.history.title%",
+        "command": {
+          "default": "python3",
+          "windows": "cmd"
+        },
+        "args": {
+          "default": ["-B", "${plugin:dir}/main.py", "--cli", "history"],
+          "windows": ["/d", "/c", "${plugin:dir}/scripts/history.cmd"]
+        },
+        "shell": false,
+        "in": "background",
+        "stdin": "none",
+        "output": "notify",
+        "save": "none",
+        "env": {
+          "WDS_URL": "${setting:url}",
+          "WDS_USERNAME": "${setting:username}",
+          "WDS_PASSWORD": "${setting:password}",
+          "WDS_PASSPHRASE": "${setting:passphrase}",
+          "WDS_DEVICE_NAME": "${setting:deviceName}",
+          "WDS_DATA_DIR": "${setting:dataDirectory}",
+          "WDS_INCLUDE_SETTINGS": "${setting:includeSettings}",
+          "WDS_INCLUDE_PLUGINS": "${setting:includePlugins}",
+          "WDS_CONFLICT_POLICY": "${setting:conflictPolicy}",
+          "WDS_KEEP_SNAPSHOTS": "${setting:keepSnapshots}",
+          "WDS_EXCLUDE_KEYS": "${setting:excludeKeys}",
+          "WDS_EXCLUDE_PLUGINS": "${setting:excludePlugins}",
+          "WDS_STATE_DIR": "${setting:stateDirectory}"
+        }
+      },
+      {
+        "id": "test",
+        "title": "%command.test.title%",
+        "command": {
+          "default": "python3",
+          "windows": "cmd"
+        },
+        "args": {
+          "default": ["-B", "${plugin:dir}/main.py", "--cli", "test"],
+          "windows": ["/d", "/c", "${plugin:dir}/scripts/test.cmd"]
+        },
         "shell": false,
         "in": "background",
         "stdin": "none",

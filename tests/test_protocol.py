@@ -243,6 +243,106 @@ class ServeModeTests(unittest.TestCase):
         finally:
             proc.close()
 
+    def test_change_preview_shows_content(self):
+        b = Device(self.root, "B", self.server.url)
+        b.write_config({"theme": "paper", "editor": {"fontSize": 16}})
+        b.add_plugin(
+            "acme.alpha",
+            {
+                "plugin.json": json.dumps({"id": "acme.alpha", "version": "2.0.0"}),
+                "main.py": "print('remote')\n",
+            },
+        )
+        b.engine().sync()
+        a = Device(self.root, "A", self.server.url)
+        a.write_config({"theme": "paper", "editor": {"fontSize": 14}})
+        a.add_plugin(
+            "acme.alpha",
+            {
+                "plugin.json": json.dumps({"id": "acme.alpha", "version": "1.0.0"}),
+                "main.py": "print('local')\n",
+            },
+        )
+        proc = PluginProcess({"password": "secret", "passphrase": ""})
+        self.addCleanup(proc.close)
+        try:
+            proc.send(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "winc/initialize",
+                    "params": {
+                        "protocol": 1,
+                        "version": "0.4.0",
+                        "plugin": "seal.webdav-sync",
+                        "locale": "zh-CN",
+                        "settings": self.settings_for(a),
+                    },
+                }
+            )
+            proc.wait_for(lambda m: m.get("method") == "winc/setStatus")
+            proc.send(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "winc/pageOpened",
+                    "params": {"page": "sync", "tab": 1, "width": 800, "height": 600},
+                }
+            )
+
+            def changes_tree(message):
+                return message.get("method") == "winc/render" and any(
+                    node.get("type") == "tree" and node.get("id") == "changes" for node in message["params"]["nodes"]
+                )
+
+            render = proc.wait_for(changes_tree, timeout=20)
+            tree = next(
+                node for node in render["params"]["nodes"] if node.get("type") == "tree" and node.get("id") == "changes"
+            )
+            config_item = next(item for item in tree["items"] if "fontSize" in item["text"])
+            plugin_item = next(item for item in tree["items"] if item["text"].startswith("acme.alpha"))
+
+            # Selecting a config change shows the full local, remote and base values.
+            proc.send(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "winc/click",
+                    "params": {"page": "sync", "tab": 1, "id": "changes", "item": config_item["id"]},
+                }
+            )
+            render = proc.wait_for(
+                lambda m: (
+                    m.get("method") == "winc/render"
+                    and "更改内容" in all_texts(m["params"]["nodes"])
+                    and "本地当前值：" in all_texts(m["params"]["nodes"])
+                ),
+                timeout=20,
+            )
+            text = all_texts(render["params"]["nodes"])
+            self.assertIn("设置 · editor/fontSize", text)
+            self.assertIn("本地当前值：\n14\n远端快照值：\n16", text)
+
+            # Selecting a plugin change shows the version and a unified diff of the file contents.
+            proc.send(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "winc/click",
+                    "params": {"page": "sync", "tab": 1, "id": "changes", "item": plugin_item["id"]},
+                }
+            )
+            render = proc.wait_for(
+                lambda m: m.get("method") == "winc/render" and "-print('local')" in all_texts(m["params"]["nodes"]),
+                timeout=20,
+            )
+            text = all_texts(render["params"]["nodes"])
+            self.assertIn("+print('remote')", text)
+            self.assertIn("版本 1.0.0", text)
+            self.assertIn("版本 2.0.0", text)
+            self.assertIn("main.py", text)
+            proc.send({"jsonrpc": "2.0", "method": "winc/exit", "params": {}})
+            self.assertEqual(proc.proc.wait(timeout=10), 0)
+            self.assertEqual(proc._errors, [])
+        finally:
+            proc.close()
+
     def test_status_click_opens_page_and_secret_request(self):
         a = Device(self.root, "A", self.server.url)
         a.write_config({"theme": "paper"})

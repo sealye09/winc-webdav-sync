@@ -1,6 +1,6 @@
 [project]
 name = "winc-webdav-sync"
-version = "0.2.2"
+version = "0.2.4"
 description = "Winc plugin: sync Winc settings and installed plugins through WebDAV with three-way merges"
 readme = "README.md"
 license = "MIT"
